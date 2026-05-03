@@ -21,6 +21,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.projection import BOX_EDGES  # noqa: E402  (needs sys.path set first)
+from src.visualization import save_gif  # noqa: E402
 
 DATAROOT = PROJECT_ROOT / "data" / "nuscenes"
 VERSION  = "v1.0-mini"
@@ -119,27 +120,6 @@ def render_frame(img, pts_2d, depths, boxes, channel, frame_idx, total,
     return Image.open(buf).copy()
 
 
-# ── GIF assembly ───────────────────────────────────────────────────────────────
-
-def _to_gif_frame(img: Image.Image, width: int) -> Image.Image:
-    """Resize to target width and quantize to 256 colours for GIF encoding."""
-    h = int(img.height * width / img.width)
-    return img.resize((width, h), Image.LANCZOS).convert("RGB").quantize(colors=256)
-
-
-def save_gif(frames: list, path: Path, width: int, duration_ms: int) -> None:
-    print(f"  quantizing {len(frames)} frames to {width}px wide palette images...")
-    gif_frames = [_to_gif_frame(f, width) for f in frames]
-    gif_frames[0].save(
-        path,
-        save_all=True,
-        append_images=gif_frames[1:],
-        duration=duration_ms,
-        loop=0,
-        optimize=False,
-    )
-
-
 # ── main ───────────────────────────────────────────────────────────────────────
 
 def main():
@@ -181,9 +161,6 @@ def main():
     print()
     gif_path = OUTPUTS / f"scene{args.scene:02d}_{args.channel}.gif"
     save_gif(frames, gif_path, args.gif_width, args.gif_duration)
-
-    size_mb = gif_path.stat().st_size / 1_048_576
-    print(f"GIF saved: {gif_path}  ({size_mb:.1f} MB)")
     print(f"PNGs saved: {out_dir}  ({len(frames)} files)")
 
 
