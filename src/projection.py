@@ -111,3 +111,105 @@ def project_lidar_to_camera(
     depths = depths[inside]
 
     return img, pts_2d, depths
+
+
+# ── 3D box projection ──────────────────────────────────────────────────────────
+
+# Corner index pairs for all 12 edges of a cuboid.
+# Corners are ordered (matches nuScenes Box.corners()):
+#   front face (x+): 0 (+y,+z)  1 (-y,+z)  2 (-y,-z)  3 (+y,-z)
+#   back  face (x-): 4 (+y,+z)  5 (-y,+z)  6 (-y,-z)  7 (+y,-z)
+BOX_EDGES = [
+    (0, 1), (1, 2), (2, 3), (3, 0),  # front face
+    (4, 5), (5, 6), (6, 7), (7, 4),  # back face
+    (0, 4), (1, 5), (2, 6), (3, 7),  # lateral connectors
+]
+
+# Prefix-ordered: first matching entry wins
+_CATEGORY_COLORS = [
+    ("vehicle.car",                "#4FC3F7"),  # light blue
+    ("vehicle.truck",              "#0288D1"),  # medium blue
+    ("vehicle.bus",                "#0D47A1"),  # dark blue
+    ("vehicle.motorcycle",         "#00E5FF"),  # cyan
+    ("vehicle.bicycle",            "#FFD600"),  # amber
+    ("vehicle.trailer",            "#81D4FA"),  # pale blue
+    ("vehicle.construction",       "#1565C0"),  # navy
+    ("vehicle.emergency",          "#FF1744"),  # red
+    ("human.pedestrian",           "#69F0AE"),  # mint green
+    ("movable_object.barrier",     "#FF9100"),  # orange
+    ("movable_object.trafficcone", "#FF3D00"),  # deep orange
+    ("movable_object",             "#BCAAA4"),  # brown-grey fallback
+    ("static_object",              "#FFF176"),  # pale yellow
+    ("animal",                     "#EA80FC"),  # purple
+]
+
+
+def _category_color(name: str) -> str:
+    for prefix, color in _CATEGORY_COLORS:
+        if name.startswith(prefix):
+            return color
+    return "#FFFFFF"
+
+
+def _box_corners_global(center, wlh, rotation_q) -> np.ndarray:
+    """Return the 8 corners of a 3D box in global frame, shape (3, 8)."""
+    w, l, h = wlh
+    xl = l / 2 * np.array([ 1,  1,  1,  1, -1, -1, -1, -1])
+    yw = w / 2 * np.array([ 1, -1, -1,  1,  1, -1, -1,  1])
+    zh = h / 2 * np.array([ 1,  1, -1, -1,  1,  1, -1, -1])
+    local = np.vstack([xl, yw, zh])  # (3, 8)
+    return _quat_to_rot(rotation_q) @ local + np.array(center, dtype=np.float64)[:, None]
+
+
+def project_boxes_to_camera(
+    nusc,
+    sample_token: str,
+    camera_channel: str = "CAM_FRONT",
+) -> list:
+    """
+    Project ground-truth 3D annotation boxes onto a camera image.
+
+    Only annotations where at least one corner has z > 0 in the camera frame
+    are returned.  Per-edge visibility is tracked separately so the caller can
+    skip edges whose endpoints are behind the camera rather than drawing
+    distorted lines.
+
+    Returns a list of dicts:
+        corners_2d : (2, 8) float64 — pixel (u, v) for every corner
+        in_front   : (8,)   bool    — True when that corner has z > 0 in cam frame
+        color      : str            — matplotlib colour string
+        category   : str            — full nuScenes category name
+    """
+    sample = nusc.get("sample", sample_token)
+    cam_sd = nusc.get("sample_data", sample["data"][camera_channel])
+    cam_cs = nusc.get("calibrated_sensor", cam_sd["calibrated_sensor_token"])
+    cam_ep = nusc.get("ego_pose",          cam_sd["ego_pose_token"])
+    K      = np.array(cam_cs["camera_intrinsic"], dtype=np.float64)
+
+    result = []
+    for ann_token in sample["anns"]:
+        ann = nusc.get("sample_annotation", ann_token)
+
+        # global corners → camera frame via the same inverse chain as lidar
+        corners_g = _box_corners_global(
+            ann["translation"], ann["size"], ann["rotation"]
+        )
+        corners_c = _world_to_sensor(corners_g, cam_cs, cam_ep)  # (3, 8)
+
+        in_front = corners_c[2, :] > 0
+        if not np.any(in_front):
+            continue
+
+        # project all corners; guard z=0 with epsilon so division is safe
+        z          = np.where(np.abs(corners_c[2, :]) > 1e-6, corners_c[2, :], 1e-6)
+        proj       = K @ corners_c              # (3, 8)
+        corners_2d = proj[:2, :] / z           # (2, 8)
+
+        result.append({
+            "corners_2d": corners_2d,
+            "in_front":   in_front,
+            "color":      _category_color(ann["category_name"]),
+            "category":   ann["category_name"],
+        })
+
+    return result
