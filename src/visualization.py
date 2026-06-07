@@ -41,7 +41,25 @@ def render_camera_frame(
     frame_idx: int,
     total: int,
     max_depth: float,
+    dot_size: float = 2.0,
 ) -> Image.Image:
+    """
+    Render a single lidar-camera projection frame.
+
+    Args:
+        img:       PIL Image of the camera frame (background).
+        pts_2d:    (2, N) array of projected lidar pixel coordinates.
+        depths:    (N,) array of depth values for colormap scaling.
+        boxes:     List of box dicts from project_boxes_to_camera.
+        channel:   Camera channel name, used in the frame title.
+        frame_idx: Zero-based index of this frame within the scene.
+        total:     Total number of frames in the scene.
+        max_depth: Colormap depth ceiling in metres.
+        dot_size:  Scatter point size. Default 2.
+
+    Returns:
+        PIL Image of the rendered frame.
+    """
     norm = mcolors.Normalize(vmin=0, vmax=max_depth, clip=True)
     cmap = plt.colormaps["plasma"]
 
@@ -54,7 +72,7 @@ def render_camera_frame(
     sc = ax.scatter(
         pts_2d[0], pts_2d[1],
         c=depths, cmap=cmap, norm=norm,
-        s=2.0, linewidths=0, alpha=0.85, zorder=2,
+        s=dot_size, linewidths=0, alpha=0.85, zorder=2,
     )
     cbar = fig.colorbar(sc, ax=ax, fraction=0.025, pad=0.01, aspect=30)
     cbar.set_label("depth (m)", color="white", fontsize=9)

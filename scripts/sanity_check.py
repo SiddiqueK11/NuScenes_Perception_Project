@@ -7,10 +7,10 @@ Run from the project root:
 
 Expected dataset layout:
     data/nuscenes/
-    ├── maps/
-    ├── samples/
-    ├── sweeps/
-    └── v1.0-mini/   ← JSON metadata lives here
+        maps/
+        samples/
+        sweeps/
+        v1.0-mini/   (JSON metadata lives here)
 """
 
 import os
@@ -21,7 +21,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from PIL import Image
 
-# ── paths ─────────────────────────────────────────────────────────────────────
+# paths
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATAROOT = PROJECT_ROOT / "data" / "nuscenes"
 VERSION = "v1.0-mini"
@@ -41,7 +41,7 @@ def check_dataset_present() -> None:
 
 def load_nuscenes():
     from nuscenes.nuscenes import NuScenes
-    print(f"Loading nuScenes {VERSION} from {DATAROOT} …")
+    print(f"Loading nuScenes {VERSION} from {DATAROOT} ...")
     nusc = NuScenes(version=VERSION, dataroot=str(DATAROOT), verbose=False)
     print(f"  scenes   : {len(nusc.scene)}")
     print(f"  samples  : {len(nusc.sample)}")
@@ -50,7 +50,7 @@ def load_nuscenes():
 
 def check_sample(nusc) -> dict:
     sample = nusc.sample[0]
-    print(f"\n[SAMPLE]  token={sample['token'][:16]}…  scene={sample['scene_token'][:16]}…")
+    print(f"\n[SAMPLE]  token={sample['token'][:16]}...  scene={sample['scene_token'][:16]}...")
     return sample
 
 
@@ -76,7 +76,7 @@ def check_lidar(nusc, sample: dict) -> None:
     ax.scatter(points[:, 0], points[:, 1], s=0.3, c=points[:, 2],
                cmap="viridis", vmin=-3, vmax=5)
     ax.set_aspect("equal")
-    ax.set_title("Lidar BEV — first sample")
+    ax.set_title("Lidar BEV - first sample")
     ax.set_xlabel("x (m)")
     ax.set_ylabel("y (m)")
     out = OUTPUTS / "lidar_bev.png"
@@ -97,7 +97,7 @@ def check_camera(nusc, sample: dict) -> None:
 
     img = Image.open(img_path)
     print(f"\n[CAMERA]  channel={cam_key}  file={img_path.name}")
-    print(f"  size   : {img.size[0]}×{img.size[1]} px")
+    print(f"  size   : {img.size[0]}x{img.size[1]} px")
     print(f"  mode   : {img.mode}")
 
     out = OUTPUTS / "cam_front.jpg"

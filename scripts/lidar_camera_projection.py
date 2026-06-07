@@ -71,7 +71,7 @@ def render_overlay(img, pts_2d, depths, channel, max_depth, dot_size, out_path):
     cbar = fig.colorbar(sc, ax=ax, fraction=0.025, pad=0.01, aspect=30)
     cbar.set_label("depth (m)", color="white", fontsize=9)
     cbar.ax.yaxis.set_tick_params(color="white", labelcolor="white")
-    ax.set_title(f"Lidar → {channel}", color="white", fontsize=10, pad=4)
+    ax.set_title(f"Lidar -> {channel}", color="white", fontsize=10, pad=4)
     ax.axis("off")
     fig.patch.set_facecolor("black")
 
@@ -85,7 +85,7 @@ def main():
     from nuscenes.nuscenes import NuScenes
     from src.projection import project_lidar_to_camera
 
-    print(f"Loading {VERSION} …")
+    print(f"Loading {VERSION} ...")
     nusc = NuScenes(version=VERSION, dataroot=str(DATAROOT), verbose=False)
 
     token = get_sample_token(nusc, args.scene, args.sample)
@@ -95,7 +95,7 @@ def main():
     img, pts_2d, depths = project_lidar_to_camera(nusc, token, args.channel)
 
     print(f"Points on image  : {pts_2d.shape[1]:,}")
-    print(f"Depth range      : {depths.min():.1f} – {depths.max():.1f} m")
+    print(f"Depth range      : {depths.min():.1f} - {depths.max():.1f} m")
 
     stem    = f"lidar_proj_scene{args.scene:02d}_s{args.sample:02d}_{args.channel}"
     out     = OUTPUTS / f"{stem}.png"

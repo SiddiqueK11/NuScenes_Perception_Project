@@ -36,11 +36,11 @@ class CentroidTracker:
         handle unmatched tracks and unmatched detections.
 
         detections : list of dicts, each with:
-            center_xy  : (x, y) float tuple — global BEV position
+            center_xy  : (x, y) float tuple, global BEV position
             category   : nuScenes category string
 
         Matching logic (greedy nearest-neighbor):
-          1. Build an M×N Euclidean distance matrix (M active tracks, N detections).
+          1. Build an MxN Euclidean distance matrix (M active tracks, N detections).
           2. Find the globally smallest entry in the matrix.
              If it is below dist_threshold, commit that track-detection pair:
              update the track's position list, reset its missed_frames to 0,
@@ -55,7 +55,7 @@ class CentroidTracker:
         """
         active = [t for t in self.tracks if t.is_active]
 
-        # ── trivial cases ──────────────────────────────────────────────────────
+        # trivial cases
         if not active:
             for det in detections:
                 self._spawn(det, frame_idx)
@@ -68,7 +68,7 @@ class CentroidTracker:
                     t.is_active = False
             return self.tracks
 
-        # ── build distance matrix ──────────────────────────────────────────────
+        # build distance matrix
         track_xy = np.array([t.positions[-1] for t in active])        # (M, 2)
         det_xy   = np.array([d["center_xy"]   for d in detections])   # (N, 2)
         dist_mat = cdist(track_xy, det_xy)                             # (M, N)
@@ -77,7 +77,7 @@ class CentroidTracker:
         matched_d = set()
         work      = dist_mat.copy()
 
-        # ── greedy matching ────────────────────────────────────────────────────
+        # greedy matching
         while True:
             min_val = work.min()
             if min_val > self.dist_threshold:
@@ -91,14 +91,14 @@ class CentroidTracker:
             work[ti, :] = np.inf   # prevent re-matching this track
             work[:, di] = np.inf   # prevent re-matching this detection
 
-        # ── unmatched tracks: accumulate misses ────────────────────────────────
+        # unmatched tracks: accumulate misses
         for ti, t in enumerate(active):
             if ti not in matched_t:
                 t.missed_frames += 1
                 if t.missed_frames > self.max_missed:
                     t.is_active = False
 
-        # ── unmatched detections: new tracks ───────────────────────────────────
+        # unmatched detections: new tracks
         for di, det in enumerate(detections):
             if di not in matched_d:
                 self._spawn(det, frame_idx)

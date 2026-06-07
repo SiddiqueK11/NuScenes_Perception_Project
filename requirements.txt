@@ -1,5 +1,5 @@
 nuscenes-devkit
 matplotlib
-open3d
 numpy
 Pillow
+scipy

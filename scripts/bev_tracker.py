@@ -2,8 +2,8 @@
 BEV centroid tracking on nuScenes ground-truth annotations.
 
 Produces:
-    outputs/bev_tracks_scene{N}.png  — static full-scene trajectory map
-    outputs/bev_tracks_scene{N}.gif  — animated frame-by-frame build-up
+    outputs/bev_tracks_scene{N}.png  static full-scene trajectory map
+    outputs/bev_tracks_scene{N}.gif  animated frame-by-frame build-up
 
 Run from project root:
     python scripts/bev_tracker.py
@@ -33,6 +33,8 @@ OUTPUTS.mkdir(exist_ok=True)
 from src.tracker import CentroidTracker, Track  # noqa: E402
 from src.projection import project_lidar_to_camera, project_boxes_to_camera  # noqa: E402
 from src.visualization import combine_side_by_side, render_camera_frame, save_gif  # noqa: E402
+from src.utils import CATEGORY_COLORS, get_keyframe_tokens  # noqa: E402
+from src.kalman_tracker import KalmanTracker  # noqa: E402
 
 VALID_CHANNELS = [
     "CAM_FRONT", "CAM_FRONT_LEFT", "CAM_FRONT_RIGHT",
@@ -40,57 +42,26 @@ VALID_CHANNELS = [
 ]
 
 
-# ── category colours ───────────────────────────────────────────────────────────
-
-_BEV_PALETTE = [
-    ("vehicle.car",                 "#4A90D9"),   # blue
-    ("vehicle.truck",               "#1A3A6E"),   # dark blue
-    ("vehicle.bus",                 "#2C5282"),   # dark blue variant
-    ("vehicle.motorcycle",          "#00CED1"),   # teal
-    ("vehicle.bicycle",             "#FFD600"),   # amber
-    ("vehicle.trailer",             "#5B8DB8"),   # steel blue
-    ("vehicle.construction",        "#1A237E"),   # navy
-    ("vehicle.emergency",           "#FF1744"),   # red
-    ("human.pedestrian",            "#48BB78"),   # green
-    ("movable_object.barrier",      "#9E9E9E"),   # grey
-    ("movable_object.trafficcone",  "#FF9100"),   # orange
-    ("movable_object",              "#D2B48C"),   # tan fallback
-    ("static_object",               "#FFF176"),   # pale yellow
-    ("animal",                      "#EA80FC"),   # purple
-]
-
+# category colors
 
 def _bev_color(category: str) -> str:
-    for prefix, color in _BEV_PALETTE:
+    for prefix, color in CATEGORY_COLORS.items():
         if category.startswith(prefix):
             return color
     return "#FFFFFF"
 
 
 def _short_label(category: str) -> str:
-    """'human.pedestrian.adult' -> 'Pedestrian',  'vehicle.car' -> 'Car', etc."""
+    """'human.pedestrian.adult' -> 'pedestrian',  'vehicle.car' -> 'car', etc."""
+    # nuScenes categories follow schema: domain.type[.subtype]
+    # e.g. "vehicle.car", "human.pedestrian.adult"
+    # parts[1] gives the primary type label for BEV display.
+    # Fallback to full string if schema is unexpected.
     parts = category.split(".")
-    top   = parts[0]
-    sub   = parts[1] if len(parts) > 1 else ""
-    if top == "human":
-        return "Pedestrian"
-    if top == "vehicle":
-        return sub.capitalize()
-    if top in ("movable_object", "static_object"):
-        return sub.replace("_", " ").capitalize()
-    return category
+    return parts[1] if len(parts) > 1 else parts[0]
 
 
-# ── NuScenes helpers ───────────────────────────────────────────────────────────
-
-def get_keyframe_tokens(nusc, scene_idx: int) -> list:
-    tokens = []
-    token  = nusc.scene[scene_idx]["first_sample_token"]
-    while token:
-        tokens.append(token)
-        token = nusc.get("sample", token)["next"]
-    return tokens
-
+# NuScenes helpers
 
 def get_ego_xy(nusc, sample: dict) -> tuple:
     """Global BEV (x, y) of the ego vehicle at this keyframe (from LIDAR_TOP ego pose)."""
@@ -113,7 +84,7 @@ def get_detections(nusc, sample: dict) -> list:
     ]
 
 
-# ── BEV rendering helpers ──────────────────────────────────────────────────────
+# BEV rendering helpers
 
 def _scene_bounds(ego_path: list, tracks: list, padding: float = 20.0) -> tuple:
     """Axis-aligned bounding box over all positions, with padding."""
@@ -194,7 +165,7 @@ def _build_legend(seen_categories: dict) -> list:
     return handles
 
 
-# ── outputs ────────────────────────────────────────────────────────────────────
+# outputs
 
 def render_static_bev(
     all_tracks: list, ego_path: list, bounds: tuple,
@@ -204,7 +175,7 @@ def render_static_bev(
     fig, ax = plt.subplots(figsize=(12, 12), facecolor="#0d1117")
 
     seen = _draw_bev(ax, ego_path, all_tracks, up_to_frame=n_frames - 1)
-    _style_axes(ax, bounds, f"{scene_name}  —  {n_unique} unique tracks")
+    _style_axes(ax, bounds, f"{scene_name}  -  {n_unique} unique tracks")
 
     handles = _build_legend(seen)
     ax.legend(handles=handles, loc="upper left",
@@ -286,7 +257,7 @@ def render_synced_bev_camera(
     save_gif(frames, out_path, gif_width, gif_duration)
 
 
-# ── summary ────────────────────────────────────────────────────────────────────
+# summary
 
 def print_summary(all_tracks: list, n_frames: int) -> None:
     lengths    = [len(t.positions) for t in all_tracks]
@@ -300,7 +271,7 @@ def print_summary(all_tracks: list, n_frames: int) -> None:
     print(f"  Full-scene tracks    : {full_scene}")
 
 
-# ── main ───────────────────────────────────────────────────────────────────────
+# main
 
 def parse_args():
     p = argparse.ArgumentParser(
@@ -320,6 +291,10 @@ def parse_args():
                    help="Animated GIF width in pixels (default 800). If camera_channel is set, this is total combined width.")
     p.add_argument("--gif_duration",   type=int,   default=200,
                    help="Duration per GIF frame in ms, default 200 = 5 fps)")
+    p.add_argument("--tracker", choices=["centroid", "kalman"],
+                   default="centroid",
+                   help="Tracker to use: centroid (greedy NN) "
+                        "or kalman (constant-velocity KF)")
     return p.parse_args()
 
 
@@ -329,14 +304,17 @@ def main():
     from nuscenes.nuscenes import NuScenes
     nusc   = NuScenes(version=VERSION, dataroot=str(DATAROOT), verbose=False)
     scene  = nusc.scene[args.scene]
-    tokens = get_keyframe_tokens(nusc, args.scene)
+    tokens = get_keyframe_tokens(nusc, scene["token"])
     n      = len(tokens)
 
     print(f"Scene {args.scene}: {scene['name']}  ({n} keyframes)")
     print(f"dist_threshold={args.dist_threshold}m   max_missed={args.max_missed}")
     print()
 
-    tracker  = CentroidTracker(args.dist_threshold, args.max_missed)
+    if args.tracker == "kalman":
+        tracker = KalmanTracker(args.dist_threshold, args.max_missed)
+    else:
+        tracker = CentroidTracker(args.dist_threshold, args.max_missed)
     ego_path = []
 
     for i, token in enumerate(tokens):
@@ -354,7 +332,7 @@ def main():
     print_summary(all_tracks, n)
     print()
 
-    stem = f"bev_tracks_scene{args.scene:02d}"
+    stem = f"bev_tracks_scene{args.scene:02d}_{args.tracker}"
     render_static_bev(all_tracks, ego_path, bounds, scene["name"], n,
                       OUTPUTS / f"{stem}.png")
 

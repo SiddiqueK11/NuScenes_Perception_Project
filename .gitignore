@@ -13,6 +13,9 @@ data/
 # Generated outputs
 outputs/
 
+# Claude Code session files
+.claude/
+
 # IDE / OS
 .vscode/
 .idea/
