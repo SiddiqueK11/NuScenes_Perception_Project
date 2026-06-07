@@ -7,6 +7,7 @@ A lidar-camera fusion and BEV tracking system built on the nuScenes autonomous d
 ---
 
 ## What this project does
+I wanted to learn the fundamentals of Autonomy, Perception & Navigation and apply the theory I was learning to an actual project. This is quite basic, but it has taught me the fundamentals of perception on the NuScenes Dataset. Utilizing AI, I was able to design and understand the system while AI wrote the boilerplate code. 
 
 A self-driving car's lidar and camera measure the world in fundamentally different ways. Lidar returns a sparse 3D point cloud with precise metric depth but no color or texture. A camera captures dense, rich imagery but has no depth. Building a perception system means working in both domains and knowing how to move between them, and the math that connects them matters.
 
